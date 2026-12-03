@@ -1,7 +1,7 @@
-import { CallbackContext, Job, JobWithQueueName, Queue, Session, WorkerCallback } from "./types";
+import { CallbackContext, Job, JobOutcome, JobWithQueueName, Queue, Session, SettledJobAttempt, WorkerCallback } from "./types";
+import { executeJobsConcurrently, JobExecutionResult } from "./concurrentJobProcessor";
 import { Database } from "./database";
 import { errorToJson } from "./utils";
-import { executeJobsConcurrently } from "./concurrentJobProcessor";
 import { Logger } from "./logger";
 import { PoolConnection } from "mysql2/promise";
 
@@ -23,6 +23,7 @@ export function JobProcessor(
 
       const jobs = await claimJobsForProcessing();
       if (!jobs) return false;
+      const claimedAt = Date.now();
 
       await Promise.all(
         jobs.map(async (job) => {
@@ -37,6 +38,8 @@ export function JobProcessor(
       const result = await executeJobsConcurrently(jobs, options.callbackBatchSize, workerAbortSignal, executeCallbackWithTimeout);
 
       await persistResults(result.successful.ids, result.failed);
+
+      await notifyAttemptsSettled(result, claimedAt);
 
       logger.debug({ elapsedSeconds: (Date.now() - start) / 1000, jobCount: jobs.length }, `jobProcessor.processed`);
 
@@ -125,7 +128,7 @@ export function JobProcessor(
           for (const { error, ids, jobs: chunkJobs } of failedJobsData) {
             await database.failJobs(trx, ids, queue.maxRetries, queue.minDelayMs, queue.backoffMultiplier, errorToJson(error));
             logger.error({ error: errorToJson(error), jobIds: ids }, `jobProcessor.processBatch.jobsChunkMarkedAsFailed`);
-            const terminalJobs = chunkJobs.filter((j) => j.attempts + 1 >= queue.maxRetries);
+            const terminalJobs = chunkJobs.filter(isLastAttempt);
             terminalJobs.forEach((j) => {
               terminalJobsToNotify.push({ error, job: j });
             });
@@ -144,6 +147,43 @@ export function JobProcessor(
         }
       }),
     );
+  }
+
+  async function notifyAttemptsSettled(result: JobExecutionResult, claimedAt: number) {
+    const attempts = [
+      ...[...result.successful.jobs, ...result.manuallyCompleted.jobs].map((job) => settledAttempt(job, "completed")),
+      ...result.failed.flatMap(({ error, jobs }) =>
+        jobs.map((job) => settledAttempt(job, isLastAttempt(job) ? "failed" : "retrying", error)),
+      ),
+    ];
+
+    await Promise.all(
+      attempts.map(async (attempt) => {
+        try {
+          await options.onJobAttemptSettled?.(attempt);
+        } catch (error) {
+          logger.error({ error: errorToJson(error as Error), jobId: attempt.job.id }, `jobProcessor.onJobAttemptSettled.error`);
+        }
+      }),
+    );
+
+    function settledAttempt(job: Job, outcome: JobOutcome, error?: Error): SettledJobAttempt {
+      return {
+        delayMs: claimedAt - runnableAt(job),
+        durationMs: result.durationsMs.get(job.id) ?? 0,
+        error,
+        job: { ...job, queueName: queue.name },
+        outcome,
+      };
+    }
+  }
+
+  function isLastAttempt(job: Job) {
+    return job.attempts + 1 >= queue.maxRetries;
+  }
+
+  function runnableAt(job: Job) {
+    return Math.max(job.createdAt.getTime(), job.startAfter.getTime());
   }
 }
 
@@ -165,6 +205,7 @@ export type JobProcessorOptions = {
   onJobClaimed?: (job: JobWithQueueName) => void | Promise<void>;
   onJobFailed?: (error: Error, job: { id: string; name: string; queueName: string }) => void | Promise<void>;
   onJobProcessed?: (job: JobWithQueueName) => void | Promise<void>;
+  onJobAttemptSettled?: (attempt: SettledJobAttempt) => void | Promise<void>;
   pollingBatchSize: number;
   pollingIntervalMs: number;
 };

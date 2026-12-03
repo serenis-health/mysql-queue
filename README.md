@@ -107,4 +107,16 @@ The third argument to `work()` is optional. Besides tuning polling and batch siz
 
 - **`onJobFailed`** — Called when a job has exhausted retries and is considered permanently failed (receives the error and `{ id, queueName }`). Supports async functions. The hooks are called **after** the database transaction closes to avoid holding connections. Errors thrown from this hook are caught and logged.
 
+- **`onJobAttemptSettled`** — Called once per job **attempt**, after its outcome has been persisted. It receives a `SettledJobAttempt`:
+
+  - `job` — the job (a `JobWithQueueName`, payload and `attempts` included);
+  - `outcome` — `completed` (including jobs completed manually through `markJobsAsCompleted`), `retrying` (the attempt failed and the job will run again) or `failed` (the attempt failed and no retries are left);
+  - `delayMs` — how late the attempt started: the time between the moment the job could run (the later of its creation and its `startAfter`) and the moment it was claimed;
+  - `durationMs` — how long the attempt ran. With a `callbackBatchSize` greater than 1, every job of a batch gets the duration of the whole batch;
+  - `error` — the error, for failed attempts.
+
+  Useful to collect metrics on jobs (outcomes, delays, durations). Supports async functions. Errors thrown from this hook are caught and logged.
+
+  Attempts closed by the rescuer (jobs left `running` by a worker that stopped mid-job) don't go through this hook, as they don't go through `onJobFailed`.
+
 _Created with inspiration from [pg-boss](https://github.com/timgit/pg-boss), thanks Tim!_

@@ -1,5 +1,5 @@
 import { JobProcessor, JobProcessorOptions } from "./jobProcessor";
-import { JobWithQueueName, Queue, WorkerCallback } from "./types";
+import { JobWithQueueName, Queue, SettledJobAttempt, WorkerCallback } from "./types";
 import { Database } from "./database";
 import { errorToJson } from "./utils";
 import { Logger } from "./logger";
@@ -17,6 +17,7 @@ export function WorkersFactory(logger: Logger, database: Database) {
         callbackBatchSize: number;
         onJobClaimed?: (job: JobWithQueueName) => void | Promise<void>;
         onJobFailed?: (error: Error, job: { id: string; name: string; queueName: string }) => void | Promise<void>;
+        onJobAttemptSettled?: (attempt: SettledJobAttempt) => void | Promise<void>;
         pollingBatchSize: number;
         pollingIntervalMs: number;
       },
