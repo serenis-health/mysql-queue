@@ -234,6 +234,49 @@ describe("workers", () => {
       expect(OnJobFailedMock).toHaveBeenCalledWith(error, { id: jobId, name: "1", queueName });
     });
 
+    it("should call onJobProcessed after each attempt with its outcome", async () => {
+      const queueName = "test_on_job_processed";
+      const onJobProcessed = vitest.fn();
+      await mysqlQueue.upsertQueue(queueName);
+      worker = await mysqlQueue.work(queueName, vitest.fn(), { onJobProcessed, pollingIntervalMs: 10 });
+      void worker.start();
+
+      const promise = mysqlQueue.getJobExecutionPromise(queueName, 1);
+      const {
+        jobIds: [jobId],
+      } = await mysqlQueue.enqueue(queueName, { name: "1", payload: { x: 1 } });
+      await promise;
+
+      expect(onJobProcessed).toHaveBeenCalledTimes(1);
+      expect(onJobProcessed).toHaveBeenCalledWith(expect.objectContaining({ id: jobId, payload: { x: 1 }, queueName }), {
+        outcome: "completed",
+      });
+    });
+
+    it("should call onJobProcessed with retrying for a failed attempt and failed for the last one", async () => {
+      const error = new Error("Unexpected");
+      const onJobProcessed = vitest.fn();
+      const queueName = "test_on_job_processed_failures";
+      await mysqlQueue.upsertQueue(queueName, { maxRetries: 2, minDelayMs: 10 });
+      worker = await mysqlQueue.work(
+        queueName,
+        () => {
+          throw error;
+        },
+        { onJobProcessed, pollingIntervalMs: 10 },
+      );
+      void worker.start();
+
+      const promise = mysqlQueue.getJobExecutionPromise(queueName, 2);
+      await mysqlQueue.enqueue(queueName, { name: "1", payload: {} });
+      await promise;
+
+      expect(onJobProcessed.mock.calls.map(([, result]) => result)).toEqual([
+        { error, outcome: "retrying" },
+        { error, outcome: "failed" },
+      ]);
+    });
+
     it("should call onJobClaimed once per claimed job before the handler runs", async () => {
       const queueName = "test_on_job_claimed";
       const callOrder: string[] = [];

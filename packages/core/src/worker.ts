@@ -1,5 +1,5 @@
+import { JobProcessingResult, JobWithQueueName, Queue, WorkerCallback } from "./types";
 import { JobProcessor, JobProcessorOptions } from "./jobProcessor";
-import { JobWithQueueName, Queue, WorkerCallback } from "./types";
 import { Database } from "./database";
 import { errorToJson } from "./utils";
 import { Logger } from "./logger";
@@ -17,13 +17,14 @@ export function WorkersFactory(logger: Logger, database: Database) {
         callbackBatchSize: number;
         onJobClaimed?: (job: JobWithQueueName) => void | Promise<void>;
         onJobFailed?: (error: Error, job: { id: string; name: string; queueName: string }) => void | Promise<void>;
+        onJobProcessed?: (job: JobWithQueueName, result: JobProcessingResult) => void | Promise<void>;
         pollingBatchSize: number;
         pollingIntervalMs: number;
       },
     ) {
       const worker = Worker(database, callback, queue, logger, {
         ...options,
-        onJobProcessed: (job) => {
+        onJobProcessed: async (job, result) => {
           const tracker = jobExecutionTrackers[queue.name];
           if (tracker) {
             tracker.remaining -= 1;
@@ -33,6 +34,7 @@ export function WorkersFactory(logger: Logger, database: Database) {
               logger.debug({ queueName: queue.name }, "workers.jobExecutionPromiseResolved");
             }
           }
+          await options.onJobProcessed?.(job, result);
         },
       });
       workers.push(worker);
