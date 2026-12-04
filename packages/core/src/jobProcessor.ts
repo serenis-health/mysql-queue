@@ -1,7 +1,7 @@
-import { CallbackContext, Job, JobWithQueueName, Queue, Session, WorkerCallback } from "./types";
+import { CallbackContext, Job, JobProcessingResult, JobWithQueueName, Queue, Session, WorkerCallback } from "./types";
+import { executeJobsConcurrently, JobExecutionResult } from "./concurrentJobProcessor";
 import { Database } from "./database";
 import { errorToJson } from "./utils";
-import { executeJobsConcurrently } from "./concurrentJobProcessor";
 import { Logger } from "./logger";
 import { PoolConnection } from "mysql2/promise";
 
@@ -43,7 +43,7 @@ export function JobProcessor(
       await Promise.all(
         jobs.map(async (job) => {
           try {
-            await options.onJobProcessed?.({ ...job, queueName: queue.name });
+            await options.onJobProcessed?.({ ...job, queueName: queue.name }, processingResultOf(result, job));
           } catch (error) {
             logger.error({ error: errorToJson(error as Error), jobId: job.id }, `jobProcessor.onJobProcessed.error`);
           }
@@ -125,7 +125,7 @@ export function JobProcessor(
           for (const { error, ids, jobs: chunkJobs } of failedJobsData) {
             await database.failJobs(trx, ids, queue.maxRetries, queue.minDelayMs, queue.backoffMultiplier, errorToJson(error));
             logger.error({ error: errorToJson(error), jobIds: ids }, `jobProcessor.processBatch.jobsChunkMarkedAsFailed`);
-            const terminalJobs = chunkJobs.filter((j) => j.attempts + 1 >= queue.maxRetries);
+            const terminalJobs = chunkJobs.filter(isLastAttempt);
             terminalJobs.forEach((j) => {
               terminalJobsToNotify.push({ error, job: j });
             });
@@ -144,6 +144,16 @@ export function JobProcessor(
         }
       }),
     );
+  }
+
+  function processingResultOf(result: JobExecutionResult, job: Job): JobProcessingResult {
+    const failure = result.failed.find(({ ids }) => ids.includes(job.id));
+    if (!failure) return { outcome: "completed" };
+    return { error: failure.error, outcome: isLastAttempt(job) ? "failed" : "retrying" };
+  }
+
+  function isLastAttempt(job: Job) {
+    return job.attempts + 1 >= queue.maxRetries;
   }
 }
 
@@ -164,7 +174,7 @@ export type JobProcessorOptions = {
   callbackBatchSize: number;
   onJobClaimed?: (job: JobWithQueueName) => void | Promise<void>;
   onJobFailed?: (error: Error, job: { id: string; name: string; queueName: string }) => void | Promise<void>;
-  onJobProcessed?: (job: JobWithQueueName) => void | Promise<void>;
+  onJobProcessed?: (job: JobWithQueueName, result: JobProcessingResult) => void | Promise<void>;
   pollingBatchSize: number;
   pollingIntervalMs: number;
 };

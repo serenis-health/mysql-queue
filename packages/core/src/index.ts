@@ -189,7 +189,7 @@ export function MysqlQueue(_options: Options) {
 
 export type MysqlQueue = ReturnType<typeof MysqlQueue>;
 
-export { CallbackContext, Session, Job, PeriodicJob, PurgePartitionParams } from "./types";
+export { CallbackContext, Session, Job, JobOutcome, JobProcessingResult, PeriodicJob, PurgePartitionParams } from "./types";
 
 function applyOptionsDefault(options: Options) {
   return {

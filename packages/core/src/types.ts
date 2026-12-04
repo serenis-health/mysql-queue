@@ -47,6 +47,13 @@ export interface Job {
 
 export type JobWithQueueName = Job & { queueName: string };
 
+export type JobOutcome = "completed" | "retrying" | "failed";
+
+export interface JobProcessingResult {
+  outcome: JobOutcome;
+  error?: Error;
+}
+
 export interface JobForInsert {
   id: string;
   name: string;
@@ -115,6 +122,7 @@ export type WorkOptions = {
   callbackBatchSize?: number;
   onJobClaimed?: (job: JobWithQueueName) => void | Promise<void>;
   onJobFailed?: (error: Error, job: { id: string; name: string; queueName: string }) => void | Promise<void>;
+  onJobProcessed?: (job: JobWithQueueName, result: JobProcessingResult) => void | Promise<void>;
   pollingBatchSize?: number;
   pollingIntervalMs?: number;
 };
