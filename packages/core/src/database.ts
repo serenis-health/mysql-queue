@@ -1,4 +1,4 @@
-import { Connection, createPool, PoolConnection, RowDataPacket } from "mysql2/promise";
+import { Connection, ConnectionOptions, createPool, PoolConnection, RowDataPacket } from "mysql2/promise";
 import { DbAddJobsParams, DbCreateQueueParams, DbUpdateQueueParams, Job, Session } from "./types";
 import { Logger } from "./logger";
 
@@ -9,7 +9,8 @@ export type Database = ReturnType<typeof Database>;
 export function Database(
   logger: Logger,
   options: {
-    uri: string;
+    uri?: string;
+    connectionOptions?: ConnectionOptions;
     tablesPrefix?: string;
     connectionLimit?: number;
     queueLimit?: number;
@@ -17,12 +18,12 @@ export function Database(
   },
 ) {
   const pool = createPool({
+    ...(options.connectionOptions ?? { uri: options.uri }),
     connectionLimit: options.connectionLimit ?? 10,
     enableKeepAlive: options.enableKeepAlive ?? true,
     multipleStatements: true,
     queueLimit: options.queueLimit ?? 0,
     timezone: "Z",
-    uri: options.uri,
     waitForConnections: true,
   });
 

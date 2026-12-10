@@ -20,6 +20,7 @@ import { randomUUID } from "node:crypto";
 import { WorkersFactory } from "./worker";
 
 export function MysqlQueue(_options: Options) {
+  if (!_options.dbUri === !_options.dbConnectionOptions) throw new Error("Exactly one of dbUri and dbConnectionOptions must be set");
   const options = applyOptionsDefault(_options);
   const logger = Logger({
     level: options.loggingLevel,
@@ -27,6 +28,7 @@ export function MysqlQueue(_options: Options) {
   });
   const database = Database(logger, {
     connectionLimit: options.poolConnectionLimit,
+    connectionOptions: options.dbConnectionOptions,
     enableKeepAlive: options.poolEnableKeepAlive,
     queueLimit: options.poolQueueLimit,
     tablesPrefix: options.tablesPrefix,
