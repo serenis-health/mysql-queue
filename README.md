@@ -103,7 +103,7 @@ The third argument to `work()` is optional. Besides tuning polling and batch siz
 
 - **`onJobClaimed`** — Called once per job after it has been **claimed** for processing (same shape as `onJobProcessed`: a `JobWithQueueName`), **before** your handler runs. Supports async functions. Errors thrown from this hook are caught and logged without blocking job processing.
 
-- **`onJobProcessed`** — Called once per job after it has been successfully processed. Supports async functions. Errors thrown from this hook are caught and logged.
+- **`onJobProcessed`** — Called once per job after each processing attempt, once its outcome has been persisted. It receives the job and a `JobProcessingResult`: `outcome` is `completed` (including jobs completed manually through `markJobsAsCompleted`), `retrying` (the attempt failed and the job will run again) or `failed` (the attempt failed and no retries are left), and `error` is the error of a failed attempt. Supports async functions. Errors thrown from this hook are caught and logged.
 
 - **`onJobFailed`** — Called when a job has exhausted retries and is considered permanently failed (receives the error and `{ id, queueName }`). Supports async functions. The hooks are called **after** the database transaction closes to avoid holding connections. Errors thrown from this hook are caught and logged.
 
