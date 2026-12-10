@@ -3,6 +3,14 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.15.0](https://github.com/serenis-health/mysql-queue/compare/0.13.0...0.15.0) (2026-12-10)
+
+### Features
+
+* **core:** accept mysql2 connection options as an alternative to dbUri ([8efa697](https://github.com/serenis-health/mysql-queue/commit/8efa697f2c3f5d5d24dabb17b986b872faeecd56))
+* **core:** expose interal pool options ([#102](https://github.com/serenis-health/mysql-queue/issues/102)) ([ccc1f43](https://github.com/serenis-health/mysql-queue/commit/ccc1f437d1ed42a394ea6939dda2b4aaa53adaa3))
+* **worker:** expose onJobProcessed with the outcome of each attempt ([#105](https://github.com/serenis-health/mysql-queue/issues/105)) ([222aba7](https://github.com/serenis-health/mysql-queue/commit/222aba730246830a11297ef526d3fec0636cdb24))
+
 # [0.14.0](https://github.com/serenis-health/mysql-queue/compare/0.13.0...0.14.0) (2026-12-10)
 
 ### Features
