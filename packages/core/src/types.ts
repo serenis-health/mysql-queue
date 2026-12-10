@@ -1,7 +1,9 @@
+import { ConnectionOptions } from "mysql2/promise";
 import { LevelWithSilentOrString } from "pino";
 
 export interface Options {
-  dbUri: string;
+  dbUri?: string;
+  dbConnectionOptions?: ConnectionOptions;
   loggingLevel?: LevelWithSilentOrString;
   loggingPrettyPrint?: boolean;
   maxPayloadSizeKb?: number;

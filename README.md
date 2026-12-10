@@ -165,4 +165,14 @@ const mysqlQueue = MysqlQueue({
 
 `poolEnableKeepAlive` is on by default because it prevents a common gotcha: a connection that sat idle gets silently closed by MySQL or a proxy, and the next job using it fails with a connection error. The keep-alive probes keep those connections healthy.
 
+### Connection options
+
+Instead of `dbUri` you can pass `dbConnectionOptions`, the connection options of mysql2. Set exactly one of the two. Use it when a URI cannot carry what the connection needs, such as a password that changes over time, provided through `authPlugins` on every new connection. mysql-queue keeps its own settings on top of yours: `multipleStatements`, `timezone` and the pool options above.
+
+```typescript
+const mysqlQueue = MysqlQueue({
+  dbConnectionOptions: { database: "serenis", host: "localhost", password: "password", port: 3306, user: "root" },
+});
+```
+
 _Created with inspiration from [pg-boss](https://github.com/timgit/pg-boss), thanks Tim!_
